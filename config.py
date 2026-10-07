@@ -16,7 +16,7 @@ CAMERA_INDEX = 0
 DETECTION_SCORE = 0.8
 
 # ---------- التعرف ----------
-MATCH_THRESHOLD = 0.363
+MATCH_THRESHOLD = 0.6
 ENROLL_SAMPLES = 15
 
 # ---------- قرار "غريب" (تصويت) ----------
@@ -29,3 +29,7 @@ ALERT_HOLD_SECONDS = 5
 # ---------- الأردوينو ----------
 SERIAL_PORT = "COM3"
 BAUD_RATE = 9600
+
+# ---------- التتبع ----------
+TRACK_MAX_DIST_RATIO = 1.0   # أقصى مسافة للربط، كنسبة من عرض الوجه
+TRACK_MAX_MISSED = 10        # كم فريم غياب قبل ما نحذف المسار
