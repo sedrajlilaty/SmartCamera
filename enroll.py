@@ -72,7 +72,7 @@ while True:
       # Extract embedding from the original, clean 'frame'
       embedding = engine.get_embedding(frame, faces[0])
       samples.append(embedding)
-      print(
+      print( 
           f"Sample captured successfully! Current count:"
           f" {len(samples)}/{config.ENROLL_SAMPLES}"
       )
