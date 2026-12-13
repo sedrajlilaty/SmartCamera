@@ -26,17 +26,35 @@ class SessionSigner:
     def __init__(self, secret_key: str, max_age_seconds: int) -> None:
         self._serializer = URLSafeTimedSerializer(secret_key, salt="admin-session")
         self._max_age_seconds = max_age_seconds
+        self._revoked: dict[str, float] = {}
+        self._lock = Lock()
 
     def create(self, admin_id: int) -> str:
         issued_at = datetime.now(timezone.utc).isoformat()
         return self._serializer.dumps({"admin_id": admin_id, "issued_at": issued_at})
 
     def read(self, token: str) -> int | None:
+        now = monotonic()
+        with self._lock:
+            self._discard_expired_revocations(now)
+            if token in self._revoked:
+                return None
         try:
             payload = self._serializer.loads(token, max_age=self._max_age_seconds)
             return int(payload["admin_id"])
         except (BadSignature, SignatureExpired, KeyError, TypeError, ValueError):
             return None
+
+    def revoke(self, token: str) -> None:
+        now = monotonic()
+        with self._lock:
+            self._discard_expired_revocations(now)
+            self._revoked[token] = now + self._max_age_seconds
+
+    def _discard_expired_revocations(self, now: float) -> None:
+        expired = [token for token, expires_at in self._revoked.items() if expires_at <= now]
+        for token in expired:
+            del self._revoked[token]
 
 
 class LoginRateLimiter:

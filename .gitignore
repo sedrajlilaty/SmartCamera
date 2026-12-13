@@ -12,5 +12,7 @@ node_modules/
 *.sqlite
 *.sqlite3
 .pytest_cache/
+.tmp_pytest/
+.pytest_tmp_local/
 .coverage
 htmlcov/

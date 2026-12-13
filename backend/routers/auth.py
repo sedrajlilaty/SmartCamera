@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -47,7 +47,13 @@ def login(
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-def logout(_: CurrentAdmin, response: Response) -> None:
+def logout(
+    _: CurrentAdmin,
+    request: Request,
+    response: Response,
+    attendance_session: Annotated[str, Cookie()],
+) -> None:
+    request.app.state.session_signer.revoke(attendance_session)
     response.delete_cookie("attendance_session", path="/", httponly=True, samesite="lax")
 
 

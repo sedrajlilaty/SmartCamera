@@ -12,10 +12,12 @@ def test_password_hashing() -> None:
     assert not verify_password("wrong password", password_hash)
 
 
-def test_login_sets_httponly_session_cookie(client: TestClient, admin: Admin) -> None:
+def test_login_sets_httponly_session_cookie(
+    client: TestClient, admin: Admin, fake_password: str
+) -> None:
     response = client.post(
         "/api/auth/login",
-        json={"username": admin.username, "password": "correct horse battery staple"},
+        json={"username": admin.username, "password": fake_password},
     )
 
     assert response.status_code == 200
@@ -32,7 +34,7 @@ def test_login_rejects_wrong_password(client: TestClient, admin: Admin) -> None:
 
 
 def test_login_is_rate_limited(client: TestClient, admin: Admin) -> None:
-    for _ in range(5):
+    for _ in range(3):
         response = client.post("/api/auth/login", json={"username": admin.username, "password": "wrong"})
         assert response.status_code == 401
 
