@@ -38,3 +38,11 @@ Follow the exact PowerShell commands in the README section "Run the backend." Ru
 - Phase 0 says the recalibrated threshold is recorded in README, but README does not state the resulting numeric value. This pre-existing Phase 0 documentation gap was not changed during Phase 1.
 - Several original project documents still contain literal PowerShell here-string wrapper text. Only README was cleaned because Phase 1 required editing it; broader documentation cleanup is outside this phase.
 - The test suite emits one dependency deprecation warning from Starlette's test client and AnyIO. It does not affect the passing tests or server behavior.
+
+## Phase 1 verification
+
+Completed on 2026-12-13. The test harness now uses a project-local temporary directory, disables pytest's cache provider, supplies throwaway settings without reading `.env`, creates a temporary SQLite file, and applies the production Alembic migration before each test. Sixteen end-to-end API scenarios plus the existing unit tests pass with `python -m pytest -q` (29 tests total).
+
+Verification found and fixed one bug: logout removed the browser cookie but a copied old signed cookie could still be replayed. Logged-out session tokens are now revoked in memory until their short expiry. This matches the current single-process deployment assumption; a shared revocation store would be required for multiple workers.
+
+The current attendance-event deletion behavior was documented without changing it. If an employee has an attendance event, the database foreign key prevents deletion, the API currently returns 500, and both the employee and event remain. A product policy and friendlier API response remain open decisions.
