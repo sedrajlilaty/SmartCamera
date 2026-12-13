@@ -1,0 +1,66 @@
+﻿<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smart eye reference</title>
+<style>
+:root{--bg:#0B1220;--surface:#121B2F;--surface2:#1A2540;--border:#26324F;--text:#E8EEF9;--muted:#9AA8C7;--success:#22C55E;--info:#38BDF8;--danger:#EF4444}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--text);font-family:Cairo,Inter,system-ui,sans-serif}
+main{width:min(440px,92vw)}
+.eye{--c:var(--muted);display:block;width:100%}
+.eye.scan{--c:var(--info)}.eye.ok{--c:var(--success)}.eye.bad{--c:var(--danger)}
+.lid{fill:var(--border);transition:transform .55s cubic-bezier(.7,0,.2,1)}
+.eye.scan .top,.eye.ok .top{transform:translateY(-75px)}.eye.scan .bot,.eye.ok .bot{transform:translateY(75px)}
+.eye.bad .top{transform:translateY(-26px)}.eye.bad .bot{transform:translateY(26px)}
+.eye.blink .top,.eye.blink .bot{transform:translateY(0)!important;transition-duration:.12s}
+.iris{fill:var(--c);transition:fill .4s}
+.gaze{transition:transform .4s}.eye.scan .gaze{animation:look 1.6s ease-in-out infinite alternate}
+.pupil{fill:var(--bg);transform-box:fill-box;transform-origin:center;transition:transform .4s}
+.eye.ok .pupil{transform:scale(1.35)}.eye.bad .pupil{transform:scale(.6)}
+.ring{fill:none;stroke:var(--c);stroke-width:3;stroke-dasharray:7 11;opacity:0;transition:opacity .4s;transform-box:fill-box;transform-origin:center}
+.eye.scan .ring,.eye.bad .ring{opacity:1;animation:spin 3s linear infinite}.eye.bad .ring{animation-duration:1s}
+.eye.ok .ring{opacity:1;stroke-dasharray:none}
+.seam{fill:none;stroke:var(--muted);stroke-width:3;transition:opacity .3s}
+.eye.scan .seam,.eye.ok .seam,.eye.bad .seam{opacity:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes look{from{transform:translateX(-12px)}to{transform:translateX(12px)}}
+p{text-align:center;color:var(--muted);min-height:1.5em}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{font:inherit;color:var(--text);background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;cursor:pointer}
+button[aria-pressed="true"]{border-color:var(--info)}
+@media (prefers-reduced-motion:reduce){.eye *{animation:none!important;transition-duration:.01s!important}}
+</style>
+</head>
+<body>
+<main>
+<svg class="eye idle" id="eye" viewBox="0 0 380 200" role="img" aria-label="Smart eye logo">
+<defs><clipPath id="almond"><path d="M40,100 Q190,10 340,100 Q190,190 40,100 Z"/></clipPath></defs>
+<path d="M40,100 Q190,10 340,100 Q190,190 40,100 Z" fill="#E8EEF9"/>
+<g clip-path="url(#almond)">
+<g class="gaze"><circle class="iris" cx="190" cy="100" r="46"/><circle class="pupil" cx="190" cy="100" r="18"/><circle cx="178" cy="88" r="6" fill="#ffffff"/></g>
+<path class="lid top" d="M0,-10 H380 V100 Q190,128 0,100 Z"/>
+<path class="lid bot" d="M0,100 Q190,128 380,100 V210 H0 Z"/>
+</g>
+<path class="seam" d="M40,100 Q190,128 340,100"/>
+<path d="M40,100 Q190,10 340,100 Q190,190 40,100 Z" fill="none" stroke="#9AA8C7" stroke-width="3"/>
+<circle class="ring" cx="190" cy="100" r="68"/>
+</svg>
+<p id="msg"></p>
+<div class="row">
+<button data-s="idle" aria-pressed="true">لا أحد</button>
+<button data-s="scan" aria-pressed="false">يمسح</button>
+<button data-s="ok" aria-pressed="false">مصرّح له</button>
+<button data-s="bad" aria-pressed="false">غريب</button>
+</div>
+</main>
+<script>
+const eye=document.getElementById('eye'),msg=document.getElementById('msg');
+const T={idle:'لا وجه أمام الكاميرا',scan:'ظهر وجه: بدأ المسح',ok:'تم التعرف',bad:'وجه غريب'};
+function setS(s){eye.classList.remove('idle','scan','ok','bad','blink');eye.classList.add(s);msg.textContent=T[s];document.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.s===s)))}
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>setS(b.dataset.s));
+setInterval(()=>{if(!eye.classList.contains('idle')){eye.classList.add('blink');setTimeout(()=>eye.classList.remove('blink'),160)}},4200);
+setS('idle');
+</script>
+</body>
+</html>

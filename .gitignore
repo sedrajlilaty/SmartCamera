@@ -3,3 +3,7 @@ __pycache__/
 *.pyc
 embeddings.npz
 known_faces/
+enrolled/
+node_modules/
+.env
+*.db
