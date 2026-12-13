@@ -39,3 +39,5 @@
 - At the end of every phase write a short summary: what changed, how to run it, and every assumption you made.
 - If a requirement is unclear, choose the safest option and state it in the summary.
 '@ | Set-Content -Path RULES.md -Encoding utf8
+## Local personal data
+- Do not open, read, print or summarize anything inside enrolled/ or known_faces/. They hold biometric data.

@@ -26,3 +26,4 @@ Read these files in this order before changing anything:
 - Work on the branch "attendance". One phase of docs/PLAN.md at a time.
 - Stop after each phase, run the tests, commit, and summarize what you did and every assumption you made.
 '@ | Set-Content -Path AGENTS.md -Encoding utf8
+Also read docs/PROGRESS.md at the start of every thread, and update it at the end of every phase.
