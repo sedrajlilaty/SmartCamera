@@ -45,3 +45,7 @@ Done when: every page handles loading, empty and error states.
 - Single kiosk or several.
 - Hosting: local only for now.
 '@ | Set-Content -Path docs\PLAN.md -Encoding utf8
+## Motion
+- Tier 1 items of docs/MOTION.md are built with the kiosk (Phase 3) and the dashboard (Phase 4).
+- Tier 2 items are built in Phase 5.
+- Tier 3 items come after the demo.

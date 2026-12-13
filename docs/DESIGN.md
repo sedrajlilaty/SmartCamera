@@ -51,3 +51,6 @@ Visible focus rings, contrast ratio of at least 4.5:1, aria-live announcements f
 - Cancel: إلغاء
 - Try again: حاول مرة أخرى
 '@ | Set-Content -Path docs\DESIGN.md -Encoding utf8
+## Motion
+
+The full motion specification is in docs/MOTION.md. Build Tier 1 first. Reference prototype: docs/motion/smart-eye.reference.html.
