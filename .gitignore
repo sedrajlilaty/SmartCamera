@@ -6,4 +6,11 @@ known_faces/
 enrolled/
 node_modules/
 .env
+.env.*
+!.env.example
 *.db
+*.sqlite
+*.sqlite3
+.pytest_cache/
+.coverage
+htmlcov/
