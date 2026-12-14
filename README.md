@@ -44,6 +44,8 @@ python -m uvicorn backend.main:app --reload
 
 Enter the first administrator password only when prompted; there is no default password. Open http://127.0.0.1:8000/docs for the interactive API documentation.
 
+Admin session lifetime defaults to 30 minutes and is configured with `ATTENDANCE_SESSION_MINUTES` (allowed range 5 to 480). The session cookie stays HttpOnly with SameSite=Lax.
+
 Run the backend tests with:
 
 ```powershell

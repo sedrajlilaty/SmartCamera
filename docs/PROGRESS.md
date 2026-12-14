@@ -46,3 +46,37 @@ Completed on 2026-12-13. The test harness now uses a project-local temporary dir
 Verification found and fixed one bug: logout removed the browser cookie but a copied old signed cookie could still be replayed. Logged-out session tokens are now revoked in memory until their short expiry. This matches the current single-process deployment assumption; a shared revocation store would be required for multiple workers.
 
 The current attendance-event deletion behavior was documented without changing it. If an employee has an attendance event, the database foreign key prevents deletion, the API currently returns 500, and both the employee and event remain. A product policy and friendlier API response remain open decisions.
+
+## Phase 1b - Policy fixes and cleanup
+
+Completed on 2026-12-14.
+
+### What was done
+
+- DELETE `/api/employees/{id}` now returns 409 with a clear JSON message when the employee has attendance events; the employee and events stay untouched. Deletion without events still cascades embeddings.
+- Added POST `/api/employees/{id}/withdraw-consent` (admin auth): deletes embeddings, sets `active=false`, records `consent_withdrawn_at`, keeps attendance events, and is idempotent. Alembic revision `20261214_02` adds the nullable column to existing databases.
+- Session lifetime is configured with `ATTENDANCE_SESSION_MINUTES` (default 30, range 5–480). The cookie remains HttpOnly and SameSite=Lax. The previous seconds-based setting was replaced cleanly rather than kept in parallel.
+- Removed PowerShell here-string wrapper text from AGENTS.md, RULES.md, docs/PLAN.md, and docs/DESIGN.md. Removed unused `pyserial`. Added a Data retention section to RULES.md and a Phase 2 note that matching loads only active-employee embeddings.
+- Tests use a unique writable temp folder per run and ignore cleanup errors so a locked previous folder on Windows cannot block the suite. Alembic `env.py` now commits after migrations so SQLite version stamps (and follow-on revisions) persist under SQLAlchemy 2.
+
+### Run and test
+
+From the project root, after activating the virtual environment:
+
+```powershell
+python -m alembic -c backend/alembic.ini upgrade head
+python -m pytest -q
+```
+
+Phase 1b result: 34 passing tests.
+
+### Assumptions
+
+- Migrated cleanly from `ATTENDANCE_SESSION_MAX_AGE_SECONDS` to `ATTENDANCE_SESSION_MINUTES` (no dual-read of the old variable). Existing `.env` files must be updated to the minutes form shown in `.env.example`.
+- Consent withdrawal keeps the first `consent_withdrawn_at` timestamp on repeated calls.
+- Deactivate-instead-of-delete is guidance in the 409 message; clients still use PATCH `active=false` or withdraw-consent as appropriate.
+- No Arduino references remained in README, AGENTS.md, or docs outside historical PROGRESS notes; only `pyserial` needed removal.
+
+### Open issues
+
+- Phase 2 not started.
