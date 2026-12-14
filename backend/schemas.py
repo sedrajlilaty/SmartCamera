@@ -73,6 +73,7 @@ class EmployeeResponse(BaseModel):
     name: str
     active: bool
     consent_at: datetime
+    consent_withdrawn_at: datetime | None = None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

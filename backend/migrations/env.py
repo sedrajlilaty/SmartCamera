@@ -38,6 +38,9 @@ def run_migrations_online() -> None:
         context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():
             context.run_migrations()
+        # SQLAlchemy 2 closes connections with a rollback unless committed.
+        # Without this, SQLite version stamps (and some DDL) are discarded.
+        connection.commit()
 
 
 if context.is_offline_mode():

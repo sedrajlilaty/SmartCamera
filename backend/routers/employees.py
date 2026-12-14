@@ -1,17 +1,21 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from backend.database import get_db
 from backend.dependencies import CurrentAdmin
-from backend.models import Employee
+from backend.models import AttendanceEvent, Embedding, Employee, utc_now
 from backend.schemas import EmployeeCreate, EmployeeResponse, EmployeeUpdate
 
 
 router = APIRouter(prefix="/api/employees", tags=["employees"])
 Database = Annotated[Session, Depends(get_db)]
+
+EMPLOYEE_HAS_ATTENDANCE_MESSAGE = (
+    "This employee has attendance records and should be deactivated instead of deleted."
+)
 
 
 def _get_employee(employee_id: int, db: Session) -> Employee:
@@ -50,9 +54,29 @@ def update_employee(employee_id: int, data: EmployeeUpdate, _: CurrentAdmin, db:
     return employee
 
 
+@router.post("/{employee_id}/withdraw-consent", response_model=EmployeeResponse)
+def withdraw_consent(employee_id: int, _: CurrentAdmin, db: Database) -> Employee:
+    employee = _get_employee(employee_id, db)
+    db.execute(delete(Embedding).where(Embedding.employee_id == employee_id))
+    employee.active = False
+    if employee.consent_withdrawn_at is None:
+        employee.consent_withdrawn_at = utc_now()
+    db.commit()
+    db.refresh(employee)
+    return employee
+
+
 @router.delete("/{employee_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_employee(employee_id: int, _: CurrentAdmin, db: Database) -> Response:
     employee = _get_employee(employee_id, db)
+    event_count = db.scalar(
+        select(func.count()).select_from(AttendanceEvent).where(AttendanceEvent.employee_id == employee_id)
+    )
+    if event_count:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=EMPLOYEE_HAS_ATTENDANCE_MESSAGE,
+        )
     db.delete(employee)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
