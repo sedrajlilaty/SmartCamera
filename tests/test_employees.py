@@ -15,6 +15,7 @@ from backend.models import Embedding, Employee
         ("post", "/api/employees", {"name": "Test", "consent_at": "2026-01-01T00:00:00Z"}),
         ("get", "/api/employees/1", None),
         ("patch", "/api/employees/1", {"active": False}),
+        ("post", "/api/employees/1/withdraw-consent", None),
         ("delete", "/api/employees/1", None),
     ],
 )

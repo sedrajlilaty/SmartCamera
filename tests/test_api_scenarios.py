@@ -57,7 +57,7 @@ def test_scenario_03_login_cookie_security_and_expiry(
     assert "Secure" not in insecure_cookie
     max_age = re.search(r"Max-Age=(\d+)", insecure_cookie)
     assert max_age is not None
-    assert 0 < int(max_age.group(1)) <= 3600
+    assert int(max_age.group(1)) == 5 * 60
 
     secure_client = client_factory(cookie_secure=True)
     secure_response = _login(secure_client, admin.username, fake_password)
@@ -210,6 +210,7 @@ def test_scenario_16_openapi_routes_and_employee_authentication(client: TestClie
         "/api/auth/me",
         "/api/employees",
         "/api/employees/{employee_id}",
+        "/api/employees/{employee_id}/withdraw-consent",
     }
     schema = client.get("/openapi.json").json()
     assert set(schema["paths"]) == expected_routes
@@ -219,40 +220,206 @@ def test_scenario_16_openapi_routes_and_employee_authentication(client: TestClie
         ("POST", "/api/employees", {"name": "Fake", "consent_at": VALID_CONSENT}),
         ("GET", "/api/employees/1", None),
         ("PATCH", "/api/employees/1", {"active": False}),
+        ("POST", "/api/employees/1/withdraw-consent", None),
         ("DELETE", "/api/employees/1", None),
     ]
     for method, path, payload in requests:
         assert client.request(method, path, json=payload).status_code == 401
 
 
-def test_current_attendance_event_delete_behavior(
-    client_factory: Callable[..., TestClient], db: Session, admin: Admin, fake_password: str
+def test_scenario_17_delete_with_events_returns_409(
+    authenticated_client: TestClient, db: Session
 ) -> None:
-    employee = Employee(
-        name="Fake Employee With Event",
-        consent_at=datetime(2026, 12, 13, tzinfo=timezone.utc),
-    )
-    db.add(employee)
-    db.commit()
+    employee_id = _create_employee(authenticated_client)
     db.add(
         AttendanceEvent(
-            employee_id=employee.id,
+            employee_id=employee_id,
             type=AttendanceType.IN,
             score=0.9,
             flagged=False,
-            note="fake verification event",
+            note="fake retention event",
         )
     )
     db.commit()
-    employee_id = employee.id
 
-    client = client_factory(raise_server_exceptions=False)
-    assert _login(client, admin.username, fake_password).status_code == 200
-    response = client.delete(f"/api/employees/{employee_id}")
+    response = authenticated_client.delete(f"/api/employees/{employee_id}")
     db.expire_all()
 
-    assert response.status_code == 500
+    assert response.status_code == 409
+    assert "attendance" in response.json()["detail"].lower()
+    assert "deactivated" in response.json()["detail"].lower()
     assert db.get(Employee, employee_id) is not None
-    assert db.scalar(
-        select(func.count()).select_from(AttendanceEvent).where(AttendanceEvent.employee_id == employee_id)
-    ) == 1
+    assert (
+        db.scalar(
+            select(func.count())
+            .select_from(AttendanceEvent)
+            .where(AttendanceEvent.employee_id == employee_id)
+        )
+        == 1
+    )
+
+
+def test_scenario_18_delete_without_events_removes_embeddings(
+    authenticated_client: TestClient, db: Session
+) -> None:
+    employee_id = _create_employee(authenticated_client)
+    db.add(Embedding(employee_id=employee_id, vector=struct.pack("<128f", *([0.1] * 128))))
+    db.commit()
+
+    response = authenticated_client.delete(f"/api/employees/{employee_id}")
+    db.expire_all()
+
+    assert response.status_code == 204
+    assert db.get(Employee, employee_id) is None
+    assert (
+        db.scalar(
+            select(func.count()).select_from(Embedding).where(Embedding.employee_id == employee_id)
+        )
+        == 0
+    )
+
+
+def test_scenario_19_withdraw_consent_is_idempotent_and_keeps_events(
+    authenticated_client: TestClient,
+    client_factory: Callable[..., TestClient],
+    db: Session,
+) -> None:
+    employee_id = _create_employee(authenticated_client)
+    fake_vector = struct.pack("<128f", *([0.5] * 128))
+    db.add(Embedding(employee_id=employee_id, vector=fake_vector))
+    db.add(
+        AttendanceEvent(
+            employee_id=employee_id,
+            type=AttendanceType.OUT,
+            score=0.88,
+            flagged=False,
+            note="kept after withdrawal",
+        )
+    )
+    db.commit()
+
+    first = authenticated_client.post(f"/api/employees/{employee_id}/withdraw-consent")
+    assert first.status_code == 200
+    first_body = first.json()
+    assert first_body["active"] is False
+    assert first_body["consent_withdrawn_at"] is not None
+    withdrawn_at = first_body["consent_withdrawn_at"]
+
+    db.expire_all()
+    assert (
+        db.scalar(
+            select(func.count()).select_from(Embedding).where(Embedding.employee_id == employee_id)
+        )
+        == 0
+    )
+    assert (
+        db.scalar(
+            select(func.count())
+            .select_from(AttendanceEvent)
+            .where(AttendanceEvent.employee_id == employee_id)
+        )
+        == 1
+    )
+
+    second = authenticated_client.post(f"/api/employees/{employee_id}/withdraw-consent")
+    assert second.status_code == 200
+    assert second.json()["active"] is False
+    assert second.json()["consent_withdrawn_at"] == withdrawn_at
+
+    unauthenticated = client_factory().post(f"/api/employees/{employee_id}/withdraw-consent")
+    assert unauthenticated.status_code == 401
+
+
+def test_scenario_20_configured_session_lifetime_is_respected(
+    client_factory: Callable[..., TestClient], admin: Admin, fake_password: str
+) -> None:
+    client = client_factory(session_minutes=45)
+    response = _login(client, admin.username, fake_password)
+    assert response.status_code == 200
+    cookie = response.headers["set-cookie"]
+    assert "HttpOnly" in cookie
+    assert "SameSite=lax" in cookie
+    max_age = re.search(r"Max-Age=(\d+)", cookie)
+    assert max_age is not None
+    assert int(max_age.group(1)) == 45 * 60
+
+
+def test_scenario_21_migration_upgrades_existing_employees_and_embeddings(tmp_path) -> None:
+    import os
+
+    from alembic import command
+    from alembic.config import Config
+
+    from backend.config import get_settings
+    from backend.database import build_engine
+
+    def migrate(database_url: str, revision: str) -> None:
+        previous_url = os.environ["ATTENDANCE_DATABASE_URL"]
+        os.environ["ATTENDANCE_DATABASE_URL"] = database_url
+        get_settings.cache_clear()
+        try:
+            command.upgrade(Config("backend/alembic.ini"), revision)
+        finally:
+            os.environ["ATTENDANCE_DATABASE_URL"] = previous_url
+            get_settings.cache_clear()
+
+    database_path = tmp_path / "upgrade.sqlite"
+    database_url = f"sqlite:///{database_path.as_posix()}"
+    migrate(database_url, "20261213_01")
+
+    # Seed with SQL matching the pre-migration schema so the ORM's newer
+    # columns are not required before the upgrade runs.
+    fake_vector = struct.pack("<128f", *([0.33] * 128))
+    engine = build_engine(database_url)
+    with engine.begin() as connection:
+        employee_id = connection.execute(
+            text(
+                "INSERT INTO employees (name, active, consent_at, created_at) "
+                "VALUES (:name, :active, :consent_at, :created_at)"
+            ),
+            {
+                "name": "Pre-migration Employee",
+                "active": True,
+                "consent_at": "2026-12-13 00:00:00.000000",
+                "created_at": "2026-12-13 00:00:00.000000",
+            },
+        ).lastrowid
+        connection.execute(
+            text(
+                "INSERT INTO embeddings (employee_id, vector, created_at) "
+                "VALUES (:employee_id, :vector, :created_at)"
+            ),
+            {
+                "employee_id": employee_id,
+                "vector": fake_vector,
+                "created_at": "2026-12-13 00:00:00.000000",
+            },
+        )
+    engine.dispose()
+
+    migrate(database_url, "head")
+
+    engine = build_engine(database_url)
+    with engine.connect() as connection:
+        columns = {row[1] for row in connection.execute(text("PRAGMA table_info(employees)"))}
+        assert "consent_withdrawn_at" in columns
+        employee_count = connection.execute(
+            text("SELECT COUNT(*) FROM employees WHERE id = :id"),
+            {"id": employee_id},
+        ).scalar()
+        embedding_count = connection.execute(
+            text("SELECT COUNT(*) FROM embeddings WHERE employee_id = :id"),
+            {"id": employee_id},
+        ).scalar()
+        withdrawn = connection.execute(
+            text("SELECT consent_withdrawn_at FROM employees WHERE id = :id"),
+            {"id": employee_id},
+        ).scalar()
+        version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
+    engine.dispose()
+
+    assert employee_count == 1
+    assert embedding_count == 1
+    assert withdrawn is None
+    assert version == "20261214_02"
+
