@@ -22,6 +22,11 @@ os.environ["ATTENDANCE_LOGIN_RATE_WINDOW_SECONDS"] = "60"
 os.environ["ATTENDANCE_COOKIE_SECURE"] = "false"
 os.environ["ATTENDANCE_TEST_PASSWORD"] = "fake-test-password-value"
 
+os.environ["ATTENDANCE_RECOGNITION_SESSION_SECONDS"] = "10"
+os.environ["ATTENDANCE_RECOGNITION_FRAMES_PER_SECOND"] = "5"
+os.environ["ATTENDANCE_RECOGNITION_CONFIRMATION_SECONDS"] = "5"
+os.environ["ATTENDANCE_RECOGNITION_RETENTION_SECONDS"] = "60"
+os.environ["ATTENDANCE_RECOGNITION_MAX_SESSIONS"] = "128"
 import pytest
 from alembic import command
 from alembic.config import Config

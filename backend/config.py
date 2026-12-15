@@ -72,6 +72,36 @@ class Settings(BaseSettings):
         le=3600,
     )
 
+    recognition_session_seconds: int = Field(
+        default=10,
+        ge=1,
+        le=60,
+    )
+
+    recognition_frames_per_second: int = Field(
+        default=5,
+        ge=1,
+        le=15,
+    )
+
+    recognition_confirmation_seconds: int = Field(
+        default=5,
+        ge=1,
+        le=30,
+    )
+
+    recognition_retention_seconds: int = Field(
+        default=60,
+        ge=10,
+        le=3600,
+    )
+
+    recognition_max_sessions: int = Field(
+        default=128,
+        ge=1,
+        le=1000,
+    )
+
     @field_validator("kiosk_key")
     @classmethod
     def validate_kiosk_key(
