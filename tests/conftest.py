@@ -5,6 +5,12 @@ import uuid
 from collections.abc import Callable, Generator
 from pathlib import Path
 
+os.environ.pop("ATTENDANCE_KIOSK_KEY", None)
+os.environ["ATTENDANCE_KIOSK_RATE_LIMIT"] = "60"
+os.environ["ATTENDANCE_KIOSK_RATE_WINDOW_SECONDS"] = "10"
+os.environ["ATTENDANCE_MATCH_THRESHOLD"] = "0.6"
+os.environ["ATTENDANCE_MAX_FRAME_BYTES"] = "2097152"
+os.environ["ATTENDANCE_MAX_FRAME_PIXELS"] = "2073600"
 # Set every backend setting before importing backend modules. Disabling the
 # Settings dotenv source below guarantees tests never inspect a real .env file.
 os.environ["ATTENDANCE_SECRET_KEY"] = "throwaway-test-secret-value-with-32-characters"

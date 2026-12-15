@@ -1,7 +1,7 @@
 
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from config import MATCH_THRESHOLD
@@ -45,6 +45,7 @@ class Settings(BaseSettings):
         ge=0.0,
         le=1.0,
     )
+
     max_frame_bytes: int = Field(
         default=2 * 1024 * 1024,
         ge=1024,
@@ -56,6 +57,45 @@ class Settings(BaseSettings):
         ge=1,
         le=4096 * 4096,
     )
+
+    kiosk_key: SecretStr | None = None
+
+    kiosk_rate_limit: int = Field(
+        default=60,
+        ge=1,
+        le=1000,
+    )
+
+    kiosk_rate_window_seconds: int = Field(
+        default=10,
+        ge=1,
+        le=3600,
+    )
+
+    @field_validator("kiosk_key")
+    @classmethod
+    def validate_kiosk_key(
+        cls,
+        value: SecretStr | None,
+    ) -> SecretStr | None:
+
+        if value is None:
+            return None
+
+        key = value.get_secret_value()
+
+        if not 32 <= len(key) <= 256:
+            raise ValueError(
+                "Kiosk key must contain 32 to 256 characters"
+            )
+
+        if not key.isascii() or not key.isalnum():
+            raise ValueError(
+                "Kiosk key must contain ASCII letters and digits"
+            )
+
+        return value
+
     @property
     def session_max_age_seconds(self) -> int:
         return self.session_minutes * 60

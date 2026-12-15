@@ -3,9 +3,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.config import Settings, get_settings
+from backend.kiosk_security import KioskSecurityMiddleware
+from backend.recognition.cache import EmbeddingCache
 from backend.routers import auth, employees
 from backend.security import LoginRateLimiter, SessionSigner
-from backend.recognition.cache import EmbeddingCache
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -30,6 +31,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.state.embedding_cache = EmbeddingCache(
         threshold=app_settings.match_threshold,
+    )
+
+    app.add_middleware(
+        KioskSecurityMiddleware,
+        settings=app_settings,
     )
 
     app.add_middleware(
