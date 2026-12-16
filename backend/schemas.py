@@ -1,7 +1,8 @@
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-
+from backend.attendance.sessions import SessionState
+from backend.models import AttendanceType
 
 class LoginRequest(BaseModel):
     username: str = Field(min_length=1, max_length=100)
@@ -77,3 +78,28 @@ class EmployeeResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+class KioskSessionCreate(BaseModel):
+    attendance_type: AttendanceType
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+
+
+class KioskSessionResponse(BaseModel):
+    session_id: str
+
+    attendance_type: AttendanceType
+
+    state: SessionState
+
+    created_at: datetime
+
+    expires_at: datetime
+
+    frames_processed: int
+
+    model_config = ConfigDict(
+        from_attributes=True,
+    )
