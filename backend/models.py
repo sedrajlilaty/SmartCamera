@@ -63,6 +63,7 @@ class AttendanceEvent(Base):
     )
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     score: Mapped[float] = mapped_column(Float, nullable=False)
+    recognition_session_id: Mapped[str | None] = mapped_column(String(32), unique=True)
     flagged: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     note: Mapped[str | None] = mapped_column(Text)
 
@@ -75,3 +76,10 @@ class Admin(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(100), unique=True, nullable=False, index=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+
+
+class AttendanceReceipt(Base):
+    """Durable outcome for a successfully processed session, including duplicates."""
+    __tablename__ = "attendance_receipts"
+    session_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    event_id: Mapped[int] = mapped_column(ForeignKey("attendance_events.id"), nullable=False)

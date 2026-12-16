@@ -1,7 +1,6 @@
-
 from functools import lru_cache
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from config import MATCH_THRESHOLD
@@ -101,6 +100,20 @@ class Settings(BaseSettings):
         ge=1,
         le=1000,
     )
+
+    match_margin: float = Field(default=0.05, ge=0, le=1)
+    vote_window: int = Field(default=10, ge=1, le=100)
+    vote_min: int = Field(default=7, ge=1, le=100)
+    dedup_seconds: int = Field(default=120, ge=1, le=86400)
+    face_quality_enabled: bool = False
+
+    @model_validator(mode="after")
+    def validate_voting(self):
+        if not self.vote_window / 2 < self.vote_min <= self.vote_window:
+            raise ValueError("Vote minimum must be a strict majority within the window")
+        if self.vote_window > self.recognition_session_seconds * self.recognition_frames_per_second:
+            raise ValueError("Voting window cannot fit in recognition session")
+        return self
 
     @field_validator("kiosk_key")
     @classmethod

@@ -94,6 +94,7 @@ def session_http_error(
 @router.post(
     "/sessions",
     response_model=KioskSessionResponse,
+    response_model_exclude_none=True,
     status_code=status.HTTP_201_CREATED,
 )
 def create_session(
@@ -116,6 +117,7 @@ def create_session(
 @router.get(
     "/sessions/{session_id}",
     response_model=KioskSessionResponse,
+    response_model_exclude_none=True,
 )
 def get_session(
     session_id: str,
@@ -135,6 +137,7 @@ def get_session(
 @router.post(
     "/sessions/{session_id}/cancel",
     response_model=KioskSessionResponse,
+    response_model_exclude_none=True,
 )
 def cancel_session(
     session_id: str,
@@ -154,6 +157,7 @@ def cancel_session(
 @router.post(
     "/sessions/{session_id}/frames",
     response_model=KioskSessionResponse,
+    response_model_exclude_none=True,
 )
 async def submit_frame(
     session_id: str,
@@ -191,6 +195,7 @@ async def submit_frame(
         raise session_http_error(error) from error
 
     processed = False
+    result = None
 
     try:
 
@@ -241,9 +246,24 @@ async def submit_frame(
                 session_id,
                 token,
                 processed=processed,
+                result=result if processed else None,
             )
 
         except SessionError as error:
             raise session_http_error(error) from error
 
     return snapshot
+
+
+@router.post("/sessions/{session_id}/finalize", response_model=KioskSessionResponse, response_model_exclude_none=True)
+def finalize_session(session_id: str, request: Request, response: Response, manager: CurrentSessionManager, db: Database) -> SessionSnapshot:
+    response.headers["Cache-Control"] = "no-store"
+    service = getattr(request.app.state, "attendance_service", None)
+    if service is None:
+        raise HTTPException(status_code=503, detail="Attendance service unavailable")
+    try:
+        return manager.finalize(session_id, lambda sid, kind, decision: service.record(db, sid, kind, decision))
+    except SessionError as error:
+        raise session_http_error(error) from error
+    except Exception:
+        raise HTTPException(status_code=503, detail="Attendance service unavailable") from None

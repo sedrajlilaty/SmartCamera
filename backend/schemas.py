@@ -99,6 +99,9 @@ class KioskSessionResponse(BaseModel):
     expires_at: datetime
 
     frames_processed: int
+    employee_name: str | None = None
+    attendance_timestamp: datetime | None = None
+    deduplicated: bool | None = None
 
     model_config = ConfigDict(
         from_attributes=True,

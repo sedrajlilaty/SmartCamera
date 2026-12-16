@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass
 from math import isfinite
 from typing import Protocol
@@ -266,3 +265,33 @@ class PendingVoteAggregator:
     @property
     def vote_count(self) -> int:
         return 0
+
+
+class SlidingWindowVoting:
+    def __init__(self, config: VotingConfig | None = None) -> None:
+        from collections import deque
+        self.config = config or VotingConfig()
+        self._votes = deque(maxlen=self.config.window_size)
+
+    @property
+    def vote_count(self) -> int:
+        return len(self._votes)
+
+    def reset(self) -> None:
+        self._votes.clear()
+
+    def add_vote(self, vote: FrameVote) -> VoteDecision | None:
+        from collections import Counter
+        if not isinstance(vote, FrameVote):
+            raise TypeError("Expected FrameVote")
+        self._votes.append(vote if vote.is_known and vote.score >= self.config.threshold else FrameVote())
+        if self.vote_count < self.config.window_size:
+            return None
+        counts = Counter(v.employee_id for v in self._votes if v.is_known)
+        if not counts:
+            return None
+        employee_id, count = counts.most_common(1)[0]
+        if count < self.config.required_votes:
+            return None
+        score = sum(v.score for v in self._votes if v.employee_id == employee_id) / count
+        return VoteDecision(employee_id, score, count, self.vote_count)

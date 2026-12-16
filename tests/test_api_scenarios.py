@@ -203,7 +203,10 @@ def test_scenario_15_login_logs_do_not_contain_password(
     assert fake_password not in caplog.text
 
 
-def test_scenario_16_openapi_routes_and_employee_authentication(client: TestClient) -> None:
+def test_scenario_16_openapi_routes_and_employee_authentication(
+    client: TestClient,
+) -> None:
+
     expected_routes = {
         "/api/auth/login",
         "/api/auth/logout",
@@ -211,22 +214,59 @@ def test_scenario_16_openapi_routes_and_employee_authentication(client: TestClie
         "/api/employees",
         "/api/employees/{employee_id}",
         "/api/employees/{employee_id}/withdraw-consent",
+        "/api/kiosk/sessions",
+        "/api/kiosk/sessions/{session_id}",
+        "/api/kiosk/sessions/{session_id}/cancel",
+        "/api/kiosk/sessions/{session_id}/frames",
+        "/api/kiosk/sessions/{session_id}/finalize",
     }
-    schema = client.get("/openapi.json").json()
+
+    response = client.get("/openapi.json")
+
+    assert response.status_code == 200
+
+    schema = response.json()
+
     assert set(schema["paths"]) == expected_routes
+
+    expected_kiosk_methods = {
+        "/api/kiosk/sessions": {"post"},
+        "/api/kiosk/sessions/{session_id}": {"get"},
+        "/api/kiosk/sessions/{session_id}/cancel": {"post"},
+        "/api/kiosk/sessions/{session_id}/frames": {"post"},
+        "/api/kiosk/sessions/{session_id}/finalize": {"post"},
+    }
+
+    for path, methods in expected_kiosk_methods.items():
+        assert set(schema["paths"][path]) == methods
 
     requests = [
         ("GET", "/api/employees", None),
-        ("POST", "/api/employees", {"name": "Fake", "consent_at": VALID_CONSENT}),
+        (
+            "POST",
+            "/api/employees",
+            {
+                "name": "Fake",
+                "consent_at": VALID_CONSENT,
+            },
+        ),
         ("GET", "/api/employees/1", None),
         ("PATCH", "/api/employees/1", {"active": False}),
         ("POST", "/api/employees/1/withdraw-consent", None),
         ("DELETE", "/api/employees/1", None),
     ]
+
     for method, path, payload in requests:
-        assert client.request(method, path, json=payload).status_code == 401
+        response = client.request(
+            method,
+            path,
+            json=payload,
+        )
 
-
+        assert response.status_code == 401, (
+            f"Unauthenticated request was not rejected: "
+            f"{method} {path}"
+        )
 def test_scenario_17_delete_with_events_returns_409(
     authenticated_client: TestClient, db: Session
 ) -> None:
@@ -344,7 +384,10 @@ def test_scenario_20_configured_session_lifetime_is_respected(
     assert int(max_age.group(1)) == 45 * 60
 
 
-def test_scenario_21_migration_upgrades_existing_employees_and_embeddings(tmp_path) -> None:
+def test_scenario_21_migration_upgrades_existing_employees_and_embeddings(
+    tmp_path,
+) -> None:
+
     import os
 
     from alembic import command
@@ -354,28 +397,57 @@ def test_scenario_21_migration_upgrades_existing_employees_and_embeddings(tmp_pa
     from backend.database import build_engine
 
     def migrate(database_url: str, revision: str) -> None:
-        previous_url = os.environ["ATTENDANCE_DATABASE_URL"]
+
+        previous_url = os.environ.get(
+            "ATTENDANCE_DATABASE_URL"
+        )
+
         os.environ["ATTENDANCE_DATABASE_URL"] = database_url
+
         get_settings.cache_clear()
+
         try:
-            command.upgrade(Config("backend/alembic.ini"), revision)
+            command.upgrade(
+                Config("backend/alembic.ini"),
+                revision,
+            )
+
         finally:
-            os.environ["ATTENDANCE_DATABASE_URL"] = previous_url
+            if previous_url is None:
+                os.environ.pop(
+                    "ATTENDANCE_DATABASE_URL",
+                    None,
+                )
+            else:
+                os.environ[
+                    "ATTENDANCE_DATABASE_URL"
+                ] = previous_url
+
             get_settings.cache_clear()
 
     database_path = tmp_path / "upgrade.sqlite"
-    database_url = f"sqlite:///{database_path.as_posix()}"
+
+    database_url = (
+        f"sqlite:///{database_path.as_posix()}"
+    )
+
     migrate(database_url, "20261213_01")
 
-    # Seed with SQL matching the pre-migration schema so the ORM's newer
-    # columns are not required before the upgrade runs.
-    fake_vector = struct.pack("<128f", *([0.33] * 128))
+    fake_vector = struct.pack(
+        "<128f",
+        *([0.33] * 128),
+    )
+
     engine = build_engine(database_url)
+
     with engine.begin() as connection:
+
         employee_id = connection.execute(
             text(
-                "INSERT INTO employees (name, active, consent_at, created_at) "
-                "VALUES (:name, :active, :consent_at, :created_at)"
+                "INSERT INTO employees "
+                "(name, active, consent_at, created_at) "
+                "VALUES "
+                "(:name, :active, :consent_at, :created_at)"
             ),
             {
                 "name": "Pre-migration Employee",
@@ -384,10 +456,13 @@ def test_scenario_21_migration_upgrades_existing_employees_and_embeddings(tmp_pa
                 "created_at": "2026-12-13 00:00:00.000000",
             },
         ).lastrowid
+
         connection.execute(
             text(
-                "INSERT INTO embeddings (employee_id, vector, created_at) "
-                "VALUES (:employee_id, :vector, :created_at)"
+                "INSERT INTO embeddings "
+                "(employee_id, vector, created_at) "
+                "VALUES "
+                "(:employee_id, :vector, :created_at)"
             ),
             {
                 "employee_id": employee_id,
@@ -395,31 +470,133 @@ def test_scenario_21_migration_upgrades_existing_employees_and_embeddings(tmp_pa
                 "created_at": "2026-12-13 00:00:00.000000",
             },
         )
+
+        attendance_id = connection.execute(
+            text(
+                "INSERT INTO attendance_events "
+                "(employee_id, type, timestamp, score, flagged) "
+                "VALUES "
+                "(:employee_id, :type, :timestamp, :score, :flagged)"
+            ),
+            {
+                "employee_id": employee_id,
+                "type": "in",
+                "timestamp": "2026-12-13 08:00:00.000000",
+                "score": 0.85,
+                "flagged": False,
+            },
+        ).lastrowid
+
     engine.dispose()
 
     migrate(database_url, "head")
 
     engine = build_engine(database_url)
-    with engine.connect() as connection:
-        columns = {row[1] for row in connection.execute(text("PRAGMA table_info(employees)"))}
-        assert "consent_withdrawn_at" in columns
-        employee_count = connection.execute(
-            text("SELECT COUNT(*) FROM employees WHERE id = :id"),
-            {"id": employee_id},
-        ).scalar()
-        embedding_count = connection.execute(
-            text("SELECT COUNT(*) FROM embeddings WHERE employee_id = :id"),
-            {"id": employee_id},
-        ).scalar()
-        withdrawn = connection.execute(
-            text("SELECT consent_withdrawn_at FROM employees WHERE id = :id"),
-            {"id": employee_id},
-        ).scalar()
-        version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
-    engine.dispose()
 
-    assert employee_count == 1
-    assert embedding_count == 1
-    assert withdrawn is None
-    assert version == "20261214_02"
+    try:
+        with engine.connect() as connection:
 
+            employee_columns = {
+                row[1]
+                for row in connection.execute(
+                    text("PRAGMA table_info(employees)")
+                )
+            }
+
+            assert "consent_withdrawn_at" in employee_columns
+
+            attendance_columns = {
+                row[1]
+                for row in connection.execute(
+                    text("PRAGMA table_info(attendance_events)")
+                )
+            }
+
+            assert "recognition_session_id" in attendance_columns
+
+            employee_count = connection.execute(
+                text(
+                    "SELECT COUNT(*) FROM employees "
+                    "WHERE id = :id"
+                ),
+                {"id": employee_id},
+            ).scalar()
+
+            embedding_count = connection.execute(
+                text(
+                    "SELECT COUNT(*) FROM embeddings "
+                    "WHERE employee_id = :id"
+                ),
+                {"id": employee_id},
+            ).scalar()
+
+            stored_vector = connection.execute(
+                text(
+                    "SELECT vector FROM embeddings "
+                    "WHERE employee_id = :id"
+                ),
+                {"id": employee_id},
+            ).scalar_one()
+
+            withdrawn = connection.execute(
+                text(
+                    "SELECT consent_withdrawn_at "
+                    "FROM employees WHERE id = :id"
+                ),
+                {"id": employee_id},
+            ).scalar()
+
+            attendance = connection.execute(
+                text(
+                    "SELECT employee_id, type, score, "
+                    "flagged, recognition_session_id "
+                    "FROM attendance_events "
+                    "WHERE id = :id"
+                ),
+                {"id": attendance_id},
+            ).mappings().one()
+
+            version = connection.execute(
+                text(
+                    "SELECT version_num FROM alembic_version"
+                )
+            ).scalar()
+
+            indexes = connection.execute(
+                text("PRAGMA index_list(attendance_events)")
+            ).all()
+
+            unique_session_index = False
+
+            for index in indexes:
+
+                if not index[2]:
+                    continue
+
+                index_columns = connection.execute(
+                    text(
+                        "SELECT name FROM pragma_index_info(:name)"
+                    ),
+                    {"name": index[1]},
+                ).scalars().all()
+
+                if index_columns == ["recognition_session_id"]:
+                    unique_session_index = True
+                    break
+
+            assert employee_count == 1
+            assert embedding_count == 1
+            assert stored_vector == fake_vector
+            assert withdrawn is None
+
+            assert attendance["employee_id"] == employee_id
+            assert attendance["type"] == "in"
+            assert attendance["score"] == 0.85
+            assert not attendance["flagged"]
+            assert attendance["recognition_session_id"] is None
+
+            assert unique_session_index
+            assert version == "20261216_04"
+
+    finally:
+        engine.dispose()
