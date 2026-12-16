@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass
 from enum import StrEnum
 from threading import RLock
@@ -63,6 +62,7 @@ class RecognitionService:
         cache: EmbeddingCache,
         max_frame_bytes: int = DEFAULT_MAX_FRAME_BYTES,
         max_frame_pixels: int = DEFAULT_MAX_FRAME_PIXELS,
+        quality_check=None,
     ) -> None:
 
         if max_frame_bytes <= 0:
@@ -75,6 +75,7 @@ class RecognitionService:
                 "max_frame_pixels must be positive"
             )
 
+        self._quality_check = quality_check
         self._engine = engine
         self._cache = cache
 
@@ -123,6 +124,8 @@ class RecognitionService:
                     face_count=face_count,
                 )
 
+            if self._quality_check is not None and not self._quality_check(frame, faces[0]):
+                return RecognitionResult(status=RecognitionStatus.UNKNOWN, face_count=1)
             embedding = self._engine.get_embedding(
                 frame,
                 faces[0],

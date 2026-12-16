@@ -19,11 +19,15 @@ class EmbeddingCache:
     def __init__(
         self,
         threshold: float = MATCH_THRESHOLD,
+        margin: float = 0.05,
     ) -> None:
-        self._threshold = threshold
-        self._matcher: EmbeddingMatcher | None = None
-        self._lock = RLock()
 
+        self._threshold = threshold
+        self._margin = margin
+
+        self._matcher: EmbeddingMatcher | None = None
+
+        self._lock = RLock()
     @property
     def is_loaded(self) -> bool:
         with self._lock:
@@ -36,7 +40,7 @@ class EmbeddingCache:
             self._matcher = None
 
     @contextmanager
-    def mutation(self, db: Session) -> Iterator[None]:
+    def mutation(self, db: Session, *, invalidate: bool = True) -> Iterator[None]:
         """Commit a mutation and invalidate the cache atomically."""
 
         with self._lock:
@@ -47,7 +51,8 @@ class EmbeddingCache:
                 db.rollback()
                 raise
             else:
-                self._matcher = None
+                if invalidate:
+                    self._matcher = None
 
     def _load_matcher(
         self,
@@ -83,10 +88,11 @@ class EmbeddingCache:
             )
 
         return EmbeddingMatcher(
-            employee_ids=employee_ids,
-            embeddings=embeddings,
-            threshold=self._threshold,
-        )
+        employee_ids=employee_ids,
+        embeddings=embeddings,
+        threshold=self._threshold,
+        margin=self._margin,
+    )
 
     def _get_matcher(
         self,

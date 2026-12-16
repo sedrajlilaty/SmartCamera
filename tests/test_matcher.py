@@ -263,3 +263,209 @@ def test_vectorized_matches_manual_cosine():
         expected,
         atol=1e-6,
     )
+def make_margin_embedding(
+    similarity: float,
+    axis: int = 1,
+) -> np.ndarray:
+
+    vector = np.zeros(128, dtype=np.float32)
+
+    vector[0] = similarity
+
+    vector[axis] = np.sqrt(
+        1.0 - similarity ** 2
+    )
+
+    return vector
+
+
+def test_margin_rejects_ambiguous_identity():
+
+    query = make_margin_embedding(1.0)
+
+    matcher = EmbeddingMatcher(
+        employee_ids=[1, 2],
+        embeddings=[
+            make_margin_embedding(0.91),
+            make_margin_embedding(0.89),
+        ],
+        threshold=0.6,
+        margin=0.05,
+    )
+
+    employee_id, score = matcher.match_embedding(query)
+
+    assert employee_id is None
+    assert score == pytest.approx(0.91)
+
+
+def test_margin_accepts_clear_identity():
+
+    query = make_margin_embedding(1.0)
+
+    matcher = EmbeddingMatcher(
+        employee_ids=[1, 2],
+        embeddings=[
+            make_margin_embedding(0.91),
+            make_margin_embedding(0.70),
+        ],
+        threshold=0.6,
+        margin=0.05,
+    )
+
+    employee_id, score = matcher.match_embedding(query)
+
+    assert employee_id == 1
+    assert score == pytest.approx(0.91)
+
+
+def test_margin_ignores_same_employee_competition():
+
+    query = make_margin_embedding(1.0)
+
+    matcher = EmbeddingMatcher(
+        employee_ids=[1, 1, 2],
+        embeddings=[
+            make_margin_embedding(0.95),
+            make_margin_embedding(0.94),
+            make_margin_embedding(0.70),
+        ],
+        margin=0.05,
+    )
+
+    employee_id, _ = matcher.match_embedding(query)
+
+    assert employee_id == 1
+
+
+def test_margin_rejects_exact_identity_tie():
+
+    query = make_margin_embedding(1.0)
+
+    matcher = EmbeddingMatcher(
+        employee_ids=[1, 2],
+        embeddings=[
+            make_margin_embedding(0.90),
+            make_margin_embedding(0.90),
+        ],
+        margin=0.0,
+    )
+
+    employee_id, _ = matcher.match_embedding(query)
+
+    assert employee_id is None
+
+
+def test_margin_accepts_single_identity():
+
+    query = make_margin_embedding(1.0)
+
+    matcher = EmbeddingMatcher(
+        employee_ids=[1, 1],
+        embeddings=[
+            make_margin_embedding(0.90),
+            make_margin_embedding(0.89),
+        ],
+        margin=0.05,
+    )
+
+    employee_id, _ = matcher.match_embedding(query)
+
+    assert employee_id == 1
+
+
+def test_margin_does_not_override_threshold():
+
+    query = make_margin_embedding(1.0)
+
+    matcher = EmbeddingMatcher(
+        employee_ids=[1, 2],
+        embeddings=[
+            make_margin_embedding(0.50),
+            make_margin_embedding(0.10),
+        ],
+        threshold=0.6,
+        margin=0.05,
+    )
+
+    employee_id, _ = matcher.match_embedding(query)
+
+    assert employee_id is None
+
+
+def test_identity_count():
+
+    matcher = EmbeddingMatcher(
+        employee_ids=[1, 1, 2, 2, 3],
+        embeddings=[
+            make_margin_embedding(0.8)
+            for _ in range(5)
+        ],
+    )
+
+    assert matcher.size == 5
+    assert matcher.identity_count == 3
+
+
+def test_identity_similarities_use_maximum():
+
+    query = make_margin_embedding(1.0)
+
+    matcher = EmbeddingMatcher(
+        employee_ids=[1, 1, 2, 2],
+        embeddings=[
+            make_margin_embedding(0.70),
+            make_margin_embedding(0.90),
+            make_margin_embedding(0.60),
+            make_margin_embedding(0.80),
+        ],
+    )
+
+    scores = matcher.identity_similarities(query)
+
+    np.testing.assert_allclose(
+        scores,
+        [0.90, 0.80],
+        atol=1e-6,
+    )
+
+
+@pytest.mark.parametrize(
+    "margin",
+    [
+        -0.01,
+        1.01,
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+    ],
+)
+def test_invalid_identity_margin(margin):
+
+    with pytest.raises(ValueError):
+
+        EmbeddingMatcher(
+            employee_ids=[],
+            embeddings=[],
+            margin=margin,
+        )
+
+
+def test_margin_is_independent_of_embedding_order():
+
+    query = make_margin_embedding(1.0)
+
+    matcher = EmbeddingMatcher(
+        employee_ids=[3, 1, 2, 1],
+        embeddings=[
+            make_margin_embedding(0.30),
+            make_margin_embedding(0.85),
+            make_margin_embedding(0.60),
+            make_margin_embedding(0.95),
+        ],
+    )
+
+    employee_id, score = matcher.match_embedding(query)
+
+    assert employee_id == 1
+    assert score == pytest.approx(0.95)
