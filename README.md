@@ -75,3 +75,7 @@ python -m pytest -q
 
 ## Roadmap
 See docs/PLAN.md (attendance system with check-in and check-out).
+
+## Attendance integration candidate
+
+See `docs/ATTENDANCE_INTEGRATION.md` for the kiosk confirmation contract, single-worker limitation and migration instructions. Run `python -m pytest -q` before upgrading a backed-up database to the latest Alembic revision. Real-camera calibration and liveness are not complete.

@@ -80,3 +80,7 @@ Phase 1b result: 34 passing tests.
 ### Open issues
 
 - Phase 2 not started.
+
+## Attendance finalization candidate
+
+Added automatic finalization, durable duplicate receipts, consecutive-event deduplication, confirmed response fields, cache preservation and synthetic regression tests. Phase 2 acceptance remains open pending real camera validation and local regression verification. Pending sessions are not durable across restarts. Liveness remains unimplemented.

@@ -48,3 +48,7 @@ Done when: every page handles loading, empty and error states.
 - Tier 1 items of docs/MOTION.md are built with the kiosk (Phase 3) and the dashboard (Phase 4).
 - Tier 2 items are built in Phase 5.
 - Tier 3 items come after the demo.
+
+### Phase 2 acceptance follow-up
+
+Verify automatic confirmation, cancellation, consent withdrawal, duplicate receipts and alternating attendance events. Run a real-camera trial before closing Phase 2. Use a single application worker; restart recovery of pending sessions and multi-worker coordination remain future hardening tasks.
